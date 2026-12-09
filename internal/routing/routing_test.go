@@ -108,6 +108,16 @@ func TestResolve_CloudflareIsAKnownLogSource(t *testing.T) {
 	}
 }
 
+// The entra and m365 lanes are real lanes (the ingester's Microsoft sources),
+// so their alerts must not be counted as coming from somewhere unknown.
+func TestResolve_MicrosoftLanesAreKnownLogSources(t *testing.T) {
+	for _, src := range []string{"entra", "m365"} {
+		if _, m := load(t, valid).Resolve("high", src); m.UnknownLogSource {
+			t.Errorf("%s alerts are flagged as an unknown log source", src)
+		}
+	}
+}
+
 // The k8s, scanner, wazuh, osquery and traefik lanes exist only on Kubernetes, but they are real lanes
 // there, so their alerts must not be counted as coming from somewhere unknown.
 func TestResolve_KubernetesLanesAreKnownLogSources(t *testing.T) {
