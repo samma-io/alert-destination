@@ -90,7 +90,7 @@ func TestResolve_UnknownLevelIsFlaggedButStillDelivered(t *testing.T) {
 }
 
 func TestResolve_UnknownLogSourceIsFlaggedButStillDelivered(t *testing.T) {
-	got, m := load(t, valid).Resolve("high", "okta")
+	got, m := load(t, valid).Resolve("high", "zendesk")
 
 	if len(got) == 0 {
 		t.Fatal("no deliveries for an unknown log source; an alert would be dropped")
@@ -118,6 +118,14 @@ func TestResolve_MicrosoftLanesAreKnownLogSources(t *testing.T) {
 	}
 }
 
+// The okta lane is a real lane (the ingester's Okta System Log source), so its
+// alerts must not be counted as coming from somewhere unknown.
+func TestResolve_OktaIsAKnownLogSource(t *testing.T) {
+	if _, m := load(t, valid).Resolve("high", "okta"); m.UnknownLogSource {
+		t.Error("okta alerts are flagged as an unknown log source")
+	}
+}
+
 // The k8s, scanner, wazuh, osquery and traefik lanes exist only on Kubernetes, but they are real lanes
 // there, so their alerts must not be counted as coming from somewhere unknown.
 func TestResolve_KubernetesLanesAreKnownLogSources(t *testing.T) {
@@ -134,7 +142,7 @@ func TestResolve_KubernetesLanesAreKnownLogSources(t *testing.T) {
 func TestResolve_IsTotal(t *testing.T) {
 	tbl := load(t, valid)
 	levels := append(routing.KnownLevels(), "", "sev1", "SEVERE")
-	sources := append(routing.KnownLogSources(), "", "okta", "azure")
+	sources := append(routing.KnownLogSources(), "", "zendesk", "azure")
 
 	for _, lvl := range levels {
 		for _, src := range sources {
