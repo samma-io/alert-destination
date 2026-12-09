@@ -63,6 +63,7 @@ var knownLogSources = []string{
 	"falco", "trivy", "gatekeeper", "openappsec", "argocd",
 	"postgres",
 	"mail",
+	"entra", "m365",
 }
 
 // KnownLevels returns the severities the detection plane emits.
