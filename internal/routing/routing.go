@@ -49,7 +49,8 @@ var knownLevels = []string{"informational", "low", "medium", "high", "critical"}
 // (Traefik access logs from labelled pods, via k8s-log-router) and keycloak
 // (Keycloak user events from labelled pods, via k8s-log-router), certmanager
 // (cert-manager logs from labelled pods, via k8s-log-router), postgres
-// (CloudNativePG instance logs from labelled pods, via k8s-log-router), and the
+// (CloudNativePG instance logs from labelled pods, via k8s-log-router), mail
+// (mail gateway logs from labelled pods, via k8s-log-router), and the
 // security tools on the same router: falco, gatekeeper, openappsec and argocd (pod
 // logs) and trivy (trivy-operator reports pushed over HTTP).
 // Duplicated on purpose: this list exists so the totality test can
@@ -61,6 +62,7 @@ var knownLogSources = []string{
 	"certmanager",
 	"falco", "trivy", "gatekeeper", "openappsec", "argocd",
 	"postgres",
+	"mail",
 }
 
 // KnownLevels returns the severities the detection plane emits.
