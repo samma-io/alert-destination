@@ -55,7 +55,7 @@ var knownLevels = []string{"informational", "low", "medium", "high", "critical"}
 // enumerate real inputs, and a lane added there but not here is flagged in
 // metrics rather than by an undelivered alert.
 var knownLogSources = []string{
-	"aws", "github", "dns", "alb", "slack", "onepassword", "workspace", "gcp", "cloudflare",
+	"aws", "github", "dns", "alb", "slack", "onepassword", "workspace", "gcp", "cloudflare", "waf",
 	"k8s", "scanner", "wazuh", "osquery", "traefik", "keycloak",
 	"certmanager",
 	"falco", "trivy", "gatekeeper", "openappsec", "argocd",
