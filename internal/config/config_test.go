@@ -329,3 +329,43 @@ func TestFromEnv_RejectsAnUnknownTransport(t *testing.T) {
 		t.Fatalf("err = %v, want one naming ALERTDEST_TRANSPORT", err)
 	}
 }
+
+func TestFromEnv_ResponseDefaultsToDryRun(t *testing.T) {
+	cfg, err := config.FromEnv(env(complete()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ResponseEnforce {
+		t.Error("ResponseEnforce is on by default")
+	}
+}
+
+func TestFromEnv_ResponseSettings(t *testing.T) {
+	e := complete()
+	e["ALERTDEST_RESPONSE_ENFORCE"] = "true"
+	e["ALERTDEST_RESPONSE_MAX_TTL"] = "2h"
+	e["ALERTDEST_RESPONSE_MAX_PER_MINUTE"] = "5"
+	e["ALERTDEST_RESPONSE_ALLOWLIST"] = "198.18.0.0/16, 8.8.8.8"
+	cfg, err := config.FromEnv(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ResponseEnforce || cfg.ResponseMaxTTL != 2*time.Hour || cfg.ResponseMaxPerMinute != 5 || len(cfg.ResponseAllowlist) != 2 {
+		t.Errorf("cfg = %+v", cfg)
+	}
+}
+
+func TestFromEnv_ResponseRejectsTyposRatherThanGuessing(t *testing.T) {
+	for k, v := range map[string]string{
+		"ALERTDEST_RESPONSE_ENFORCE":        "ture",
+		"ALERTDEST_RESPONSE_MAX_TTL":        "48h",
+		"ALERTDEST_RESPONSE_MAX_PER_MINUTE": "0",
+		"ALERTDEST_RESPONSE_ALLOWLIST":      "not-a-cidr",
+	} {
+		e := complete()
+		e[k] = v
+		if _, err := config.FromEnv(env(e)); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s=%q: err = %v", k, v, err)
+		}
+	}
+}

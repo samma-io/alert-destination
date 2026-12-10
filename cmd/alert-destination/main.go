@@ -47,6 +47,7 @@ import (
 	"github.com/samma-io/alert-destination/internal/destination"
 	"github.com/samma-io/alert-destination/internal/destination/github"
 	"github.com/samma-io/alert-destination/internal/destination/postgres"
+	"github.com/samma-io/alert-destination/internal/destination/response"
 	"github.com/samma-io/alert-destination/internal/destination/slack"
 	"github.com/samma-io/alert-destination/internal/httpx"
 	"github.com/samma-io/alert-destination/internal/ledger"
@@ -368,6 +369,26 @@ func natsRegistry(ctx context.Context, cfg config.Config, routes *routing.Table,
 			BaseURL:         cfg.GitHubBaseURL,
 		})
 	}
+	if routed[response.Name] {
+		// No decision transport exists yet, so there is nowhere for an enforced
+		// decision to go. Refuse to start rather than run a destination that
+		// says "enforced" and writes nothing.
+		if cfg.ResponseEnforce {
+			problems = append(problems, errors.New("ALERTDEST_RESPONSE_ENFORCE=true needs a decision store transport, and none is implemented yet; run the response destination in dry-run"))
+		} else {
+			dests = append(dests, &response.Client{
+				Config: response.Config{
+					MaxTTL:       cfg.ResponseMaxTTL,
+					MaxPerMinute: cfg.ResponseMaxPerMinute,
+					Allowlist:    cfg.ResponseAllowlist,
+				},
+				Log: log,
+			})
+			log.Info("response destination is in dry-run: decisions are logged and counted, not written")
+		}
+	} else if cfg.ResponseEnforce {
+		log.Info("ALERTDEST_RESPONSE_ENFORCE is set but no route reaches the response destination; ignoring")
+	}
 	if len(problems) > 0 {
 		return nil, errors.Join(problems...)
 	}
@@ -486,6 +507,9 @@ func count(batch *metrics.Batch, res deliver.Result) {
 	}
 	for _, f := range res.Failed {
 		batch.Failed(f.Key.Destination, f.Permanent, destination.IsAuthFailure(f.Err))
+	}
+	for _, outcome := range res.Responses {
+		batch.Response(outcome)
 	}
 	for i := 0; i < res.Duplicates; i++ {
 		batch.Duplicate("")

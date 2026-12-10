@@ -116,6 +116,10 @@ error, so a half-wired function refuses to start instead of draining the queue.
 | `ALERTDEST_POSTGRES_DSN` | nats, one of | | Postgres DSN, for local runs. |
 | `ALERTDEST_SLACK_TOKEN_FILE` | nats, when routed | | File holding the Slack bot token (a key of a mounted Secret). Required when the routing table names `slack`. |
 | `ALERTDEST_GITHUB_TOKEN_FILE` | nats, when routed | | File holding the GitHub fine-grained PAT. Required when the routing table names `github`. |
+| `ALERTDEST_RESPONSE_ENFORCE` | no | `false` | `response` destination only. `true` writes block decisions; anything else is dry-run. Not usable yet: see [Active response](#active-response). |
+| `ALERTDEST_RESPONSE_MAX_TTL` | no | `24h` | Cap on a rule's requested block TTL (longer is clamped). At most `24h`, the decisions store's ceiling. |
+| `ALERTDEST_RESPONSE_MAX_PER_MINUTE` | no | `30` | New decisions per minute per process; the rest are refused as `rate_limited`. |
+| `ALERTDEST_RESPONSE_ALLOWLIST` | no | | Comma-separated addresses or CIDRs never to block, on top of the built-in private, loopback and CDN ranges. |
 | `ALERTDEST_SLACK_BASE_URL` | no | `https://slack.com/api` | Slack API root. Tests only. |
 | `ALERTDEST_GITHUB_BASE_URL` | no | `https://api.github.com` | GitHub API root. GitHub Enterprise or tests. |
 
@@ -412,6 +416,62 @@ the alert id, rule id, severity, log source and the event's SHA-256, never event
 never a token. Do not feed this pipeline log sources whose content may not leave your
 account.
 
+## Active response
+
+The `response` destination turns a rule into a block decision. A rule that carries the tag
+
+```yaml
+tags:
+  - samma.response.block: 1h     # also accepted: samma.response.block:1h, 30m, 2d
+```
+
+and is routed to `response` produces a decision for the offending address with that TTL, in the
+shape of detection-engine's decisions store (`docs/DECISIONS.md`: `prefix`, `action: block`,
+`source: local-rule`, `reason`, TTL; the store stamps `created_at` and `expires_at`).
+
+```yaml
+- level: high
+  log_source: traefik
+  deliveries:
+    - {to: slack,    target: "C0EXAMPLE1"}
+    - {to: response, target: auto}        # or the event field holding the address, e.g. client.ip
+```
+
+An alert without the tag passes through untouched. `target: auto` looks for the address in
+`source.ip`, `client.ip`, `src_ip`, `sourceIPAddress`, `client_ip`, `remote_addr`, `ClientHost`,
+`ClientAddr`, `source.address`, `ip` (dotted names descend into objects; a `:port` is dropped).
+
+**Dry-run is the default.** The destination does everything except write: it extracts the address,
+applies the safety rules and rate limit, logs `response: dry-run, would block`, puts
+`response=dry-run`, `prefix` and `ttl` in the ledger Ref and counts `ResponseDryRunDecisions`.
+Enforcement is the explicit switch `ALERTDEST_RESPONSE_ENFORCE=true`.
+
+Rules (the decisions store's, applied here first so dry-run shows exactly what enforcement would do):
+
+- Never a loopback, private (RFC1918, ULA), link-local, CGNAT, multicast, reserved or
+  documentation address, nor anything on `ALERTDEST_RESPONSE_ALLOWLIST`, nor a Cloudflare edge
+  range (the address in a log line is often the CDN, and blocking it blocks every visitor behind
+  it). The built-in CDN list is a floor, not a complete list: put other CDNs and your own
+  proxies on the allowlist.
+- Only single addresses are decided on; a CIDR in the event is refused.
+- The TTL is capped (`ALERTDEST_RESPONSE_MAX_TTL`, default and ceiling 24h): longer is clamped,
+  not refused. A missing, zero, negative or unparseable TTL is refused.
+- At most `ALERTDEST_RESPONSE_MAX_PER_MINUTE` new decisions per process; an address already decided
+  inside its TTL is a free `duplicate`.
+
+A refusal is never an error: the alert is handled correctly by not blocking, and failing it would
+send it to the DLQ for a decision that will not change. Refusals are logged with a `reason`
+(`unsafe_target`, `too_broad`, `no_address`, `no_event`, `bad_ttl`, `rate_limited`) and counted in
+`ResponseRefusedDecisions`.
+
+**Not shipped: the transport.** Enforced decisions go to a `response.Store`
+(`Put(ctx, Request) (Record, error)`). The only implementation is the in-process `MemoryStore`,
+for tests. The decisions store recommends a JetStream KV bucket (or stream) that this destination
+writes and the gate follows; that is new infrastructure and its own ticket. Until it exists the
+binary refuses to start with `ALERTDEST_RESPONSE_ENFORCE=true` and a route to `response`. Wiring
+the real store is one `Store` implementation and one line in `natsRegistry`. The destination is
+registered on the NATS (Kubernetes) transport only; the gate and Traefik wiring are out of scope.
+
 ## Layout
 
 ```
@@ -424,6 +484,7 @@ internal/deliver/        the orchestrator and the one rule above
 internal/destination/    the Destination contract, the registry, permanent vs transient
 internal/destination/slack/    chat.postMessage
 internal/destination/github/   POST /repos/{owner}/{repo}/issues
+internal/destination/response/ active response: rule tag -> block decision (dry-run by default)
 internal/ledger/         what has been delivered where, and why anything failed
 internal/render/         alert -> Slack blocks / GitHub issue, with byte budgets
 internal/httpx/          the retrying transport
