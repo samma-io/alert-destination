@@ -63,6 +63,10 @@ type Result struct {
 	// archive is configured.
 	Archive ArchiveOutcome
 
+	// Responses are the active-response outcomes ("dry-run", "enforced",
+	// "refused", ...) the response destination reported in its Ref.
+	Responses []string
+
 	Match routing.Match
 }
 
@@ -179,6 +183,9 @@ func (h *Handler) Handle(ctx context.Context, a alert.Alert) (Result, error) {
 		}
 
 		res.Delivered = append(res.Delivered, key)
+		if d.To == "response" && ref["response"] != "" {
+			res.Responses = append(res.Responses, ref["response"])
+		}
 
 		duplicate, err := h.Ledger.RecordDelivered(ctx, key, ref)
 		switch {

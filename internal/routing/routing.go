@@ -35,6 +35,7 @@ var knownDestinations = map[string]bool{
 	"slack":    true,
 	"github":   true,
 	"postgres": true,
+	"response": true,
 }
 
 // knownLevels is Sigma's closed severity set. The producer does not validate
