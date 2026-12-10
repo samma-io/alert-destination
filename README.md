@@ -148,7 +148,7 @@ with a wildcard source, which beats a wildcard level with an exact source, which
 all-wildcard rule. Wildcards are always written `"*"`; a missing field is a validation error,
 never an implied wildcard. Levels are Sigma's `informational`, `low`, `medium`, `high`,
 `critical`; log sources are the `aws-siem` lane names (`aws`, `github`, `dns`, `alb`, `slack`,
-`onepassword`, `workspace`, `gcp`, `cloudflare`, `okta`), plus the Kubernetes-only lanes `k8s` (API
+`onepassword`, `workspace`, `gcp`, `cloudflare`, `okta`, `findings`), plus the Kubernetes-only lanes `k8s` (API
 server audit), `scanner` (samma scanner findings), `wazuh` (Wazuh manager alerts), `osquery`
 (osquery-client results) and `traefik` (Traefik access logs via k8s-log-router). An unknown level or source is counted in metrics and
 still delivered; every lookup is total, so no alert can resolve to nowhere.
