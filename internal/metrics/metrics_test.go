@@ -86,6 +86,9 @@ func TestEveryDeclaredMetricHasAnIncrementSite(t *testing.T) {
 		b.UsedDefaultRoute()
 		b.Archive(false)
 		b.Archive(true)
+		b.Response("dry-run")
+		b.Response("enforced")
+		b.Response("refused")
 	})
 
 	for _, name := range metrics.Names() {

@@ -43,6 +43,9 @@ const (
 	DefaultRoute      = "AlertsRoutedByDefault"
 	Archived          = "AlertsArchived"
 	ArchiveFailures   = "ArchiveWriteFailures"
+	ResponseDryRun    = "ResponseDryRunDecisions"
+	ResponseEnforced  = "ResponseEnforcedDecisions"
+	ResponseRefused   = "ResponseRefusedDecisions"
 )
 
 // Names returns every declared metric.
@@ -52,6 +55,7 @@ func Names() []string {
 		PermanentFailures, TransientFailures, AuthFailures,
 		LedgerErrors, UnknownLevel, UnknownLogSource, DefaultRoute,
 		Archived, ArchiveFailures,
+		ResponseDryRun, ResponseEnforced, ResponseRefused,
 	}
 }
 
@@ -120,6 +124,21 @@ func (b *Batch) Archive(failed bool) {
 		b.counts[ArchiveFailures]++
 	} else {
 		b.counts[Archived]++
+	}
+}
+
+// Response counts one active-response outcome ("dry-run", "enforced" or
+// "refused"); any other outcome (no tag, duplicate) is not a decision and is
+// not counted. A dry-run count that never moves while rules carry the tag is
+// the signal that the address field is not being found.
+func (b *Batch) Response(outcome string) {
+	switch outcome {
+	case "dry-run":
+		b.counts[ResponseDryRun]++
+	case "enforced":
+		b.counts[ResponseEnforced]++
+	case "refused":
+		b.counts[ResponseRefused]++
 	}
 }
 

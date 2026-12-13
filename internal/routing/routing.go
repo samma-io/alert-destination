@@ -35,6 +35,7 @@ var knownDestinations = map[string]bool{
 	"slack":    true,
 	"github":   true,
 	"postgres": true,
+	"response": true,
 }
 
 // knownLevels is Sigma's closed severity set. The producer does not validate
@@ -48,17 +49,22 @@ var knownLevels = []string{"informational", "low", "medium", "high", "critical"}
 // findings), wazuh (Wazuh manager alerts), osquery (osquery-client results), traefik
 // (Traefik access logs from labelled pods, via k8s-log-router) and keycloak
 // (Keycloak user events from labelled pods, via k8s-log-router), certmanager
-// (cert-manager logs from labelled pods, via k8s-log-router), and the
+// (cert-manager logs from labelled pods, via k8s-log-router), postgres
+// (CloudNativePG instance logs from labelled pods, via k8s-log-router), mail
+// (mail gateway logs from labelled pods, via k8s-log-router), and the
 // security tools on the same router: falco, gatekeeper, openappsec and argocd (pod
 // logs) and trivy (trivy-operator reports pushed over HTTP).
 // Duplicated on purpose: this list exists so the totality test can
 // enumerate real inputs, and a lane added there but not here is flagged in
 // metrics rather than by an undelivered alert.
 var knownLogSources = []string{
-	"aws", "github", "dns", "alb", "slack", "onepassword", "workspace", "gcp", "cloudflare", "waf",
+	"aws", "github", "dns", "alb", "slack", "onepassword", "workspace", "gcp", "cloudflare", "okta", "findings", "waf",
 	"k8s", "scanner", "wazuh", "osquery", "traefik", "keycloak",
 	"certmanager",
 	"falco", "trivy", "gatekeeper", "openappsec", "argocd",
+	"postgres",
+	"mail",
+	"entra", "m365",
 }
 
 // KnownLevels returns the severities the detection plane emits.

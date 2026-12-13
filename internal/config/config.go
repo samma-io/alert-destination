@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -84,6 +85,15 @@ type Config struct {
 	// ArchiveBucket, when set, is the S3 bucket every alert is written to
 	// before any delivery. Empty turns archiving off.
 	ArchiveBucket string
+
+	// ResponseEnforce turns the response destination from dry-run (the
+	// default) into writing decisions. ResponseMaxTTL caps a rule's requested
+	// TTL, ResponseMaxPerMinute limits new decisions, ResponseAllowlist is the
+	// operator's never-block CIDRs. Used only when a route names "response".
+	ResponseEnforce      bool
+	ResponseMaxTTL       time.Duration
+	ResponseMaxPerMinute int
+	ResponseAllowlist    []netip.Prefix
 
 	SoftDeadline time.Duration
 	LogLevel     slog.Leveler
@@ -220,6 +230,54 @@ func FromEnv(getenv func(string) string) (Config, error) {
 			"ALERTDEST_DAEMON_MESSAGE_TIMEOUT (%s) must exceed the soft deadline (%s)", timeout, cfg.SoftDeadline))
 	default:
 		cfg.DaemonMessageTimeout = timeout
+	}
+
+	switch v := strings.ToLower(get("ALERTDEST_RESPONSE_ENFORCE")); v {
+	case "", "false", "0", "no", "off":
+	case "true", "1", "yes", "on":
+		cfg.ResponseEnforce = true
+	default:
+		// Not a silent false: someone who typed "ture" meant to enforce, and
+		// finding out from a dry-run that never bites is the quiet failure.
+		problems = append(problems, fmt.Sprintf("ALERTDEST_RESPONSE_ENFORCE must be true or false, got %q", v))
+	}
+	if raw := get("ALERTDEST_RESPONSE_MAX_TTL"); raw != "" {
+		d, err := goDuration(raw, 0)
+		switch {
+		case err != nil:
+			problems = append(problems, "ALERTDEST_RESPONSE_MAX_TTL: "+err.Error())
+		case d <= 0 || d > 24*time.Hour:
+			problems = append(problems, "ALERTDEST_RESPONSE_MAX_TTL must be positive and at most 24h")
+		default:
+			cfg.ResponseMaxTTL = d
+		}
+	}
+	if raw := get("ALERTDEST_RESPONSE_MAX_PER_MINUTE"); raw != "" {
+		n, err := count(raw, 0)
+		switch {
+		case err != nil:
+			problems = append(problems, "ALERTDEST_RESPONSE_MAX_PER_MINUTE: "+err.Error())
+		case n < 1:
+			problems = append(problems, "ALERTDEST_RESPONSE_MAX_PER_MINUTE must be at least 1")
+		default:
+			cfg.ResponseMaxPerMinute = n
+		}
+	}
+	for _, c := range strings.Split(get("ALERTDEST_RESPONSE_ALLOWLIST"), ",") {
+		if c = strings.TrimSpace(c); c == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			if a, aerr := netip.ParseAddr(c); aerr == nil {
+				p, err = netip.PrefixFrom(a, a.BitLen()), nil
+			}
+		}
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("ALERTDEST_RESPONSE_ALLOWLIST: %q is not an address or CIDR", c))
+			continue
+		}
+		cfg.ResponseAllowlist = append(cfg.ResponseAllowlist, p.Masked())
 	}
 
 	if len(problems) > 0 {
